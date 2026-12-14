@@ -118,9 +118,9 @@ $('#legend').innerHTML = [['#D8433B', 'تو'], ['#D9971C', 'ماه اولش (ت�
 
 const monthsNav = $('#months');
 monthsNav.innerHTML = '<button data-s="0">قانون</button>' + Array.from({ length: MONTHS }, (_, i) => `<button data-s="${sceneOfMonth(i + 1)}">${fa(i + 1)}</button>`).join('') + `<button data-s="${SCN.length - 1}">جمع</button>`;
-monthsNav.addEventListener('click', e => { const b = e.target.closest('button'); if (b) seek(SCN[+b.dataset.s].t + 0.01); });
-$('#prev').onclick = () => seek(SCN[Math.max(0, (clock - SCN[curScene].t < 1.5 ? curScene - 1 : curScene))].t + 0.01);
-$('#next').onclick = () => seek(SCN[Math.min(SCN.length - 1, curScene + 1)].t + 0.01);
+monthsNav.addEventListener('click', e => { const b = e.target.closest('button'); if (b) goScene(+b.dataset.s); });
+$('#prev').onclick = () => goScene(Math.max(0, curScene - 1));
+$('#next').onclick = () => goScene(Math.min(SCN.length - 1, curScene + 1));
 
 // ---------- scenes ----------
 let curKey = null, curMonth = 0, curScene = -1, curLine = -1;
@@ -342,7 +342,16 @@ function draw(now) {
 }
 
 // ---------- clock ----------
-let clock = 0, playing = false, lastNow = 0, useAudio = false, started = false, waiting = false;
+let clock = 0, playing = false, lastNow = 0, useAudio = false, started = false, waiting = false, pendingWait = false;
+// a scene is narrated only the first time; heard scenes and going back show the finished picture
+const heard = new Set();
+function goScene(i, listen) {
+  if (!listen && (heard.has(i) || i < curScene)) {
+    setWaiting(false); pause(); clock = Math.min(TOTAL, SCN[i].end) - 0.05; if (useAudio) audio.currentTime = clock;
+    curScene = -1; curLine = -1; pendingWait = true; return;
+  }
+  heard.add(i); seek(SCN[i].t + 0.01);
+}
 audio.addEventListener('loadedmetadata', () => { useAudio = isFinite(audio.duration) && audio.duration > 5; });
 audio.addEventListener('error', () => { useAudio = false; });
 audio.addEventListener('ended', () => { playing = false; ui(); });
@@ -367,10 +376,11 @@ function setWaiting(on) {
   }
   $('#gate').classList.toggle('show', on);
 }
-function goNext() { seek(curScene >= SCN.length - 1 ? 0 : SCN[curScene + 1].t + 0.01); }
+function goNext() { if (curScene >= SCN.length - 1) { heard.clear(); goScene(0); } else goScene(curScene + 1); }
 $('#nextBig').onclick = goNext;
+$('#replay').onclick = () => goScene(curScene, true);
 $('#bar').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); seek((1 - (e.clientX - r.left) / r.width) * TOTAL); };
-$('#go').onclick = () => { $('#start').classList.add('gone'); started = true; seek(0); };
+$('#go').onclick = () => { $('#start').classList.add('gone'); started = true; goScene(0); };
 document.addEventListener('keydown', e => { if (e.code === 'Space' && started) { e.preventDefault(); $('#pp').click(); } });
 
 function frameLoop(now) {
@@ -384,6 +394,7 @@ function frameLoop(now) {
   if (started) {
     let si = SCN.length - 1; while (si > 0 && clock < SCN[si].t) si--;
     if (si !== curScene) { curScene = si; enter(si); }
+    if (pendingWait) { pendingWait = false; setWaiting(true); }
     let li = -1; for (let i = 0; i < LINES.length; i++) if (LINES[i].t <= clock) li = i;
     if (li !== curLine) {
       curLine = li; const cap = $('#cap'), txt = li >= 0 ? LINES[li].text : '';

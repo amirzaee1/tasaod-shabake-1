@@ -107,7 +107,9 @@ button { font-family: inherit; cursor: pointer; }
 #gTitle { font-size: 44px; font-weight: 900; color: var(--green); }
 #gSum { font-size: 30px; line-height: 1.45; margin: 6px 0 18px; color: var(--ink); }
 #gSum b { color: var(--red); }
-#nextBig { border: 0; background: var(--red); color: #fff; font-size: 54px; font-weight: 900; padding: 18px 80px; border-radius: 999px; box-shadow: 0 10px 0 #9E2A24; white-space: nowrap; }
+#gBtns { display: flex; justify-content: center; align-items: center; gap: 22px; }
+#replay { border: 3px solid var(--ink); background: #fff; color: var(--ink); font-size: 30px; font-weight: 700; padding: 18px 26px; border-radius: 999px; white-space: nowrap; }
+#nextBig { border: 0; background: var(--red); color: #fff; font-size: 52px; font-weight: 900; padding: 18px 56px; border-radius: 999px; box-shadow: 0 10px 0 #9E2A24; white-space: nowrap; }
 #gate.show #nextBig { animation: nudge 1.6s ease-in-out .8s infinite; }
 @keyframes nudge { 50% { transform: translateY(-8px) scale(1.04); } }
 #nextBig:active { box-shadow: 0 4px 0 #9E2A24; transform: translateY(6px); }
