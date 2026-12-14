@@ -177,18 +177,43 @@ function plan_(m, dur) {
 const cv = $('#net'), ctx = cv.getContext('2d');
 const CW = 1080, CH = 1150;
 const cam = { cx: 0, cy: 0, sx: 340, sy: 400 }; let camInit = false, morph = 0, orbit = 0, tilt = 0, dragAt = -1e9;
-// drag with a finger or mouse to turn the 3D tree
-let drag = null;
+
+// touch / mouse: 1 finger moves the tree (turns it in 3D), 2 fingers or the wheel zoom.
+// Zooming in on the 3D tree flattens it back to 2D so the month labels can be read.
+const view = { z: 1, zy: 1, px: 0, py: 0 }; let viewAt = -1e9, zyMax = 1, zMax = 8;
+const ptrs = new Map();
 cv.style.touchAction = 'none';
-cv.addEventListener('pointerdown', e => { if (morph < 0.3) return; drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+const cvPt = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * CW / r.width, y: (e.clientY - r.top) * CH / r.height }; };
+function touched() { viewAt = dragAt = performance.now(); $('#hint').classList.add('gone'); }
+function zoomAt(mx, my, r) {
+  const z2 = Math.max(0.6, Math.min(zMax, view.z * r)), zy2 = Math.min(z2, Math.max(1, zyMax));
+  const rx = z2 / view.z, ry = zy2 / view.zy;
+  view.px = mx - CW / 2 - (mx - CW / 2 - view.px) * rx; view.py = my - CH / 2 - (my - CH / 2 - view.py) * ry;
+  view.z = z2; view.zy = zy2; touched();
+}
+cv.addEventListener('pointerdown', e => { ptrs.set(e.pointerId, cvPt(e)); cv.setPointerCapture(e.pointerId); });
 cv.addEventListener('pointermove', e => {
-  if (!drag) return;
-  const s = 1080 / stage.getBoundingClientRect().width;
-  orbit += (e.clientX - drag.x) * s * 0.006; tilt = Math.max(-0.35, Math.min(0.7, tilt + (e.clientY - drag.y) * s * 0.004));
-  drag = { x: e.clientX, y: e.clientY }; dragAt = performance.now(); $('#hint').classList.add('gone');
+  const q = ptrs.get(e.pointerId); if (!q) return;
+  const p = cvPt(e);
+  if (ptrs.size === 1) {
+    const dx = p.x - q.x, dy = p.y - q.y;
+    if (morph > 0.5) { orbit += dx * 0.006; tilt = Math.max(-0.35, Math.min(0.7, tilt + dy * 0.004)); }
+    else { view.px += dx; view.py += dy; }
+  } else if (ptrs.size === 2) {
+    const o = [...ptrs.entries()].find(([k]) => k !== e.pointerId)[1];
+    const d0 = Math.hypot(q.x - o.x, q.y - o.y), d1 = Math.hypot(p.x - o.x, p.y - o.y);
+    const mx = (p.x + o.x) / 2, my = (p.y + o.y) / 2;
+    view.px += (p.x - q.x) / 2; view.py += (p.y - q.y) / 2;
+    if (d0 > 10) zoomAt(mx, my, d1 / d0);
+  }
+  ptrs.set(e.pointerId, p); touched();
 });
-const endDrag = () => { drag = null; };
-cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+const endPtr = e => ptrs.delete(e.pointerId);
+cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
+cv.addEventListener('wheel', e => { e.preventDefault(); const p = cvPt(e); zoomAt(p.x, p.y, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+$('#zin').onclick = () => zoomAt(CW / 2, CH / 2, 1.8);
+$('#zout').onclick = () => zoomAt(CW / 2, CH / 2, 1 / 1.8);
+$('#zfit').onclick = () => { view.z = view.zy = 1; view.px = view.py = 0; touched(); };
 const ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
 function rowBox(m, d, ids) {
   let lo = Infinity, hi = -Infinity;
@@ -218,11 +243,16 @@ function draw(now) {
   const f = camInit ? 1 - Math.exp(-dt * 2.6) : 1; camInit = true;
   for (const k in T) cam[k] += (T[k] - cam[k]) * f;
 
-  // 3D morph and orbit
-  const target3 = m >= THREE_D ? 1 : 0;
-  morph += (target3 - morph) * (1 - Math.exp(-dt * 1.2));
-  if (morph > 0.02 && !drag && now - dragAt > 4000) orbit += dt * 0.22;
-  $('#hint').classList.toggle('show', morph > 0.6);
+  // user view: eases back to the auto camera 6 s after the last touch while playing
+  if (playing && now - viewAt > 6000) { const k = 1 - Math.exp(-dt * 1.5); view.z += (1 - view.z) * k; view.zy += (1 - view.zy) * k; view.px *= 1 - k; view.py *= 1 - k; }
+  zMax = Math.max(8, 300 / cam.sx); zyMax = Math.max(1, 420 / cam.sy);
+  // 3D morph and orbit (zooming in flattens the tree back to 2D)
+  const target3 = m >= THREE_D && view.z < 1.6 ? 1 : 0;
+  morph += (target3 - morph) * (1 - Math.exp(-dt * 1.6));
+  if (morph > 0.02 && !ptrs.size && now - dragAt > 4000) orbit += dt * 0.22;
+  const hint = $('#hint');
+  hint.textContent = morph > 0.5 ? '👆 یه انگشت: بچرخون · دو انگشت: زوم' : '👆 با انگشت جابه‌جا کن · با دو انگشت یا + − زوم کن';
+  hint.classList.toggle('show', morph > 0.6 || waiting);
   const md = Math.max(1, MAXD[m]), R3 = 480 / md, H3 = 820 / (md + 0.6), phi = (0.42 + tilt) * morph, D3 = 2600;
   const sx2 = cam.sx, sy2 = cam.sy;
   function proj(i, n) {
@@ -243,13 +273,14 @@ function draw(now) {
     const rt = P.rowT(n.depth), passed = local >= rt;
     if (n.month === m && !passed) continue;
     const age = m - n.month + (passed ? 1 : 0);
-    const [x, y, z] = proj(n.id, n);
+    const [rx, ry, z] = proj(n.id, n), zy = view.zy + (view.z - view.zy) * morph;
+    const x = CW / 2 + (rx - CW / 2) * view.z + view.px, y = CH / 2 + (ry - CH / 2) * zy + view.py;
     vis.push({ n, x, y, z, age, born: n.month === m ? local - rt : 9, bump: passed ? local - rt : 9 });
   }
   vis.sort((a, b) => b.z - a.z);
   const pos = new Map(vis.map(v => [v.n.id, v]));
-  const unit = Math.min(cam.sx, cam.sy * 0.8);
-  const dotR = Math.max(3, Math.min(58, unit * 0.26)) * (1 - morph) + Math.max(3, Math.min(9, 140 / Math.sqrt(vis.length))) * morph;
+  const unit = Math.min(cam.sx * view.z, cam.sy * view.zy * 0.8);
+  const dotR = Math.max(3, Math.min(58, unit * 0.26)) * (1 - morph) + Math.min(58, Math.max(3, Math.min(9, 140 / Math.sqrt(vis.length))) * view.z) * morph;
 
   // edges: parent (below) to child (above)
   ctx.lineWidth = Math.max(1, Math.min(5, dotR * 0.16)); ctx.strokeStyle = 'rgba(28,35,51,.30)';
@@ -277,8 +308,9 @@ function draw(now) {
   }
 
   // words on the dots while the camera is close
-  const fs = Math.min(46, unit * 0.2) * (1 - morph);
-  if (fs >= 17) {
+  const fs = Math.min(46, dotR * 0.78);
+  const onScreen = vis.filter(v => v.x > -60 && v.x < CW + 60 && v.y > -60 && v.y < CH + 60).length;
+  if (fs >= 17 && onScreen <= 160) {
     for (const v of vis) {
       if (v.born < 0.2 && v.n.month === m) continue;
       const isYou = v.n.depth === 0, r = isYou ? dotR * 1.35 : dotR;
@@ -322,12 +354,17 @@ function seek(t) {
 function ui() { $('#pp').innerHTML = playing ? '❚❚' : '▶'; }
 $('#pp').onclick = () => (playing ? pause() : waiting ? goNext() : play());
 function setWaiting(on) {
-  waiting = on; const b = $('#nextBig');
+  waiting = on;
   if (on) {
-    const k = SCN[curScene] ? SCN[curScene].key : '';
-    b.innerHTML = curScene >= SCN.length - 1 ? '↻ از اول' : k === 'rules' ? 'شروع، ماه اول ◀' : k === 'm11' ? 'جمعِ پورسانت ◀' : `برو ماه ${ORD[+k.slice(1) + 1]} ◀`;
+    const k = SCN[curScene] ? SCN[curScene].key : '', last = curScene >= SCN.length - 1;
+    const m = k[0] === 'm' ? +k.slice(1) : 0, st = m ? stat(m, plan) : null;
+    $('#gTitle').textContent = last ? '✓ تموم شد' : k === 'rules' ? '✓ قانون‌ها رو دیدی' : `✓ ماه ${ORD[m]} تموم شد`;
+    $('#gSum').innerHTML = last ? 'هر وقت خواستی، دوباره از اول ببین.' : k === 'rules' ? 'حالا ماه به ماه با هم جلو می‌ریم.'
+      : m === 1 ? 'فعلاً فقط خودتی. هنوز تیمی نداری.'
+      : `تیمت: <b>${num(st.net)} نفر</b> · پورسانتِ این ماه: <b>${words(st.com)} تومان</b>`;
+    $('#nextBig').innerHTML = last ? '↻ از اول' : k === 'rules' ? 'شروع، ماه اول ◀' : m === 11 ? 'جمعِ پورسانت ◀' : `برو ماه ${ORD[m + 1]} ◀`;
   }
-  b.classList.toggle('show', on);
+  $('#gate').classList.toggle('show', on);
 }
 function goNext() { seek(curScene >= SCN.length - 1 ? 0 : SCN[curScene + 1].t + 0.01); }
 $('#nextBig').onclick = goNext;

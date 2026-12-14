@@ -34,6 +34,7 @@
       <!-- months: tree -->
       <section class="scene" id="sc-net">
         <canvas id="net" width="1080" height="1150"></canvas>
+        <div id="zoom"><button id="zin" aria-label="بزرگ‌تر">+</button><button id="zout" aria-label="کوچک‌تر">−</button><button id="zfit" aria-label="اندازه‌ی اول">⤢</button></div>
         <div id="legend"></div>
         <div id="stats">
           <div><small>نفرِ تازه</small><b id="sNew">۰</b></div>
@@ -52,7 +53,7 @@
       </section>
 
       <div id="hint">👆 با انگشت بچرخونش</div>
-      <button id="nextBig"></button>
+      <div id="gate"><div id="gTitle"></div><div id="gSum"></div><button id="nextBig"></button></div>
 
       <nav id="months" aria-label="ماه‌ها"></nav>
       <div id="ctrl">
