@@ -1,0 +1,360 @@
+'use strict';
+// ---------- numbers ----------
+const PLANS = [12000, 25000, 50000];
+const RATE = 1000;        // toman per point
+const PCT = 0.05;         // network commission
+const MONTHS = 11;
+let plan = 12000;
+
+const FA = '۰۱۲۳۴۵۶۷۸۹';
+const fa = s => String(s).replace(/\d/g, d => FA[d]);
+const num = n => fa(Math.round(n).toLocaleString('en-US').replace(/,/g, '٬'));
+const ORD = ['', 'اول', 'دوم', 'سوم', 'چهارم', 'پنجم', 'ششم', 'هفتم', 'هشتم', 'نهم', 'دهم', 'یازدهم'];
+function words(n) {
+  n = Math.round(n);
+  if (n === 0) return '۰';
+  const b = Math.floor(n / 1e9), m = Math.floor((n % 1e9) / 1e6), k = Math.round((n % 1e6) / 1e3);
+  const p = [];
+  if (b) p.push(num(b) + ' میلیارد');
+  if (m) p.push(num(m) + ' میلیون');
+  if (k && !b) p.push(num(k) + ' هزار');
+  return p.join(' و ');
+}
+function short(n) {
+  const d2 = v => fa(v.toFixed(2).replace(/\.?0+$/, '')).replace('.', '٫');
+  if (n >= 1e9) return `<b>${d2(n / 1e9)}</b><small>میلیارد</small>`;
+  if (n >= 1e6) return `<b>${n < 1e7 ? d2(n / 1e6) : num(n / 1e6)}</b><small>میلیون</small>`;
+  return `<b>${num(n / 1e3)}</b><small>هزار</small>`;
+}
+
+// ---------- network simulation ----------
+// Each member joins in month j, buys the full plan that month and half every month after.
+// From month j+1 each member brings 1 new member a month until they have 5.
+const nodes = [{ id: 0, parent: -1, depth: 0, month: 1, kids: [] }];
+for (let t = 2; t <= MONTHS; t++) {
+  const before = nodes.length;
+  for (let i = 0; i < before; i++) {
+    const p = nodes[i];
+    if (p.month < t && p.kids.length < 5) {
+      const c = { id: nodes.length, parent: i, depth: p.depth + 1, month: t, kids: [] };
+      p.kids.push(c.id); nodes.push(c);
+    }
+  }
+}
+const NEW = [0, 1], ALL = [0, 1]; // ALL[m] = everyone incl. you at end of month m
+for (let m = 2; m <= MONTHS; m++) { NEW[m] = nodes.filter(n => n.month === m).length; ALL[m] = ALL[m - 1] + NEW[m]; }
+console.assert(ALL[MONTHS] === 944 && NEW[11] === 464 && ALL[10] === 480, 'network counts', NEW, ALL);
+function stat(m, P) {
+  const fresh = m >= 2 ? NEW[m] : 0, old = m >= 2 ? ALL[m - 1] - 1 : 0; // network excludes you
+  const sales = fresh * P + old * P / 2;
+  return { fresh, old, net: ALL[m] - 1, sales, com: sales * PCT * RATE };
+}
+const totalCom = P => { let s = 0; for (let m = 2; m <= MONTHS; m++) s += stat(m, P).com; return s; };
+console.assert(totalCom(12000) === 855e6 && totalCom(50000) === 3562.5e6, 'totals');
+const MAXD = [0]; for (let m = 1; m <= MONTHS; m++) MAXD[m] = Math.max(...nodes.filter(n => n.month <= m).map(n => n.depth));
+
+// ---------- layouts ----------
+// 2D: tidy tree per month (you at the bottom, each generation one row higher). x in slots, y = depth.
+const L = [null];
+for (let m = 1; m <= MONTHS; m++) {
+  const x = new Float32Array(nodes.length).fill(NaN); let slot = 0;
+  (function lay(i) {
+    const ks = nodes[i].kids.filter(k => nodes[k].month <= m);
+    if (!ks.length) { x[i] = slot++; return; }
+    ks.forEach(lay); x[i] = (x[ks[0]] + x[ks[ks.length - 1]]) / 2;
+  })(0);
+  const mid = (slot - 1) / 2; for (let i = 0; i < x.length; i++) x[i] -= mid; // you centred at 0
+  L[m] = { x, span: slot };
+}
+// 3D: an upside-down cone. Angle by final subtree size, height = depth.
+const size = new Array(nodes.length).fill(1);
+for (let i = nodes.length - 1; i > 0; i--) size[nodes[i].parent] += size[i];
+(function cone(i, a0, a1) {
+  const n = nodes[i]; n.ang = (a0 + a1) / 2;
+  let s = a0; const tot = n.kids.reduce((q, k) => q + size[k], 0);
+  for (const k of n.kids) { const w = (a1 - a0) * size[k] / tot; cone(k, s, s + w); s += w; }
+})(0, 0, Math.PI * 2);
+
+// colour = how many months this member has been in
+const AGECOL = a => a <= 1 ? '#D9971C' : a === 2 ? '#2F6BDB' : a === 3 ? '#1E9A63' : '#7C8697';
+const YOU = '#D8433B';
+
+// ---------- timeline ----------
+const LINES = []; SCRIPT.forEach(([key, ls], si) => ls.forEach(text => LINES.push({ key, si, text })));
+(function times() {
+  if (TIMES && TIMES.length === LINES.length) { LINES.forEach((l, i) => l.t = TIMES[i]); return; }
+  let t = 0.4; LINES.forEach((l, i) => { if (i && LINES[i - 1].si !== l.si) t += 0.8; l.t = t; t += Math.max(2, l.text.length / 10 + 0.6); });
+})();
+const SCN = SCRIPT.map(([key], si) => ({ key, t: LINES.find(l => l.si === si).t }));
+let TOTAL = DURATION || (LINES[LINES.length - 1].t + 6);
+SCN.forEach((s, i) => s.end = i + 1 < SCN.length ? SCN[i + 1].t : TOTAL);
+const sceneOfMonth = m => SCN.findIndex(s => s.key === 'm' + m);
+
+// ---------- dom ----------
+const $ = s => document.querySelector(s);
+const stage = $('#stage'), frame = $('#frame'), audio = $('#voice');
+function fit() {
+  const s = Math.min(innerWidth / 1080, innerHeight / 1920);
+  stage.style.transform = `scale(${s})`; frame.style.width = 1080 * s + 'px'; frame.style.height = 1920 * s + 'px';
+}
+addEventListener('resize', fit); fit();
+
+function chips(box) {
+  box.innerHTML = PLANS.map(P => `<button class="chip" role="radio" data-p="${P}">${num(P)}<small>امتیاز</small></button>`).join('');
+  box.addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) setPlan(+b.dataset.p); });
+}
+chips($('#plans')); chips($('#startPlans'));
+function setPlan(P) {
+  plan = P;
+  document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-checked', +c.dataset.p === P));
+  $('#rFull').textContent = `مثلاً ${num(P)} امتیاز`;
+  $('#rHalf').textContent = `یعنی ${num(P / 2)} امتیاز`;
+  if (curMonth) renderStats(curMonth);
+  renderEnd();
+}
+$('#legend').innerHTML = [['#D8433B', 'تو'], ['#D9971C', 'ماه اولش (تازه)'], ['#2F6BDB', 'ماه دومش'], ['#1E9A63', 'ماه سومش'], ['#7C8697', 'ماه چهارم به بعد']]
+  .map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('');
+
+const monthsNav = $('#months');
+monthsNav.innerHTML = '<button data-s="0">قانون</button>' + Array.from({ length: MONTHS }, (_, i) => `<button data-s="${sceneOfMonth(i + 1)}">${fa(i + 1)}</button>`).join('') + `<button data-s="${SCN.length - 1}">جمع</button>`;
+monthsNav.addEventListener('click', e => { const b = e.target.closest('button'); if (b) seek(SCN[+b.dataset.s].t + 0.01); });
+$('#prev').onclick = () => seek(SCN[Math.max(0, (clock - SCN[curScene].t < 1.5 ? curScene - 1 : curScene))].t + 0.01);
+$('#next').onclick = () => seek(SCN[Math.min(SCN.length - 1, curScene + 1)].t + 0.01);
+
+// ---------- scenes ----------
+let curKey = null, curMonth = 0, curScene = -1, curLine = -1;
+function enter(si) {
+  const key = SCN[si].key;
+  const el = key === 'rules' ? $('#sc-rules') : key === 'end' ? $('#sc-end') : $('#sc-net');
+  document.querySelectorAll('.scene').forEach(s => s.classList.toggle('on', s === el));
+  curKey = key;
+  monthsNav.querySelectorAll('button').forEach(b => { const s = +b.dataset.s; b.classList.toggle('cur', s === si); b.classList.toggle('done', s < si); });
+  if (key[0] === 'm') { curMonth = +key.slice(1); $('#mNum').textContent = fa(curMonth); renderStats(curMonth); }
+  else curMonth = 0;
+  $('#head').classList.toggle('nomonth', key[0] !== 'm');
+  if (key === 'end') renderEnd(true);
+}
+const tw = {};
+function tween(id, to, fmt) {
+  const el = document.getElementById(id), from = tw[id] ? tw[id].v : 0, t0 = performance.now();
+  tw[id] = { v: from, to };
+  (function step(now) {
+    const k = Math.min(1, (now - t0) / 1100), e = 1 - Math.pow(1 - k, 3), v = from + (to - from) * e;
+    tw[id].v = v; el.textContent = fmt(v);
+    if (k < 1 && tw[id].to === to) requestAnimationFrame(step);
+  })(t0);
+}
+function renderStats(m) {
+  const s = stat(m, plan);
+  tween('sNew', s.fresh, num); tween('sAll', s.net, num); tween('sSales', s.sales, num); tween('sCom', s.com, num);
+  $('#sCom').style.fontSize = (num(s.com).length > 11 ? 36 : num(s.com).length > 9 ? 42 : 46) + 'px';
+}
+function renderEnd(animate) {
+  const vals = []; for (let m = 2; m <= MONTHS; m++) vals.push(stat(m, plan).com);
+  const max = Math.max(...vals);
+  $('#chart').innerHTML = vals.map((v, i) => `<div class="col"><div class="v">${short(v)}</div><div class="b" data-h="${(v / max * 90).toFixed(1)}"></div><div class="m">ماه ${fa(i + 2)}</div></div>`).join('');
+  const go = () => document.querySelectorAll('#chart .col').forEach((c, i) => setTimeout(() => { c.querySelector('.b').style.height = c.querySelector('.b').dataset.h + '%'; c.querySelector('.v').style.opacity = 1; }, animate ? 150 + i * 220 : 0));
+  animate ? setTimeout(go, 50) : go();
+  const col = P => P === plan ? ' class="sel"' : '';
+  $('#totals').innerHTML =
+    `<tr><th></th>${PLANS.map(P => `<th${col(P)}>طرح ${num(P)}</th>`).join('')}</tr>` +
+    `<tr><td>کل پورسانتِ ۱۱ ماه</td>${PLANS.map(P => `<td${col(P)}>${words(totalCom(P))} تومان</td>`).join('')}</tr>` +
+    `<tr><td>پورسانتِ ماه ۱۱</td>${PLANS.map(P => `<td${col(P)}>${words(stat(11, P).com)} تومان</td>`).join('')}</tr>` +
+    `<tr><td>خرید خودت در ۱۱ ماه</td>${PLANS.map(P => `<td${col(P)}>${num(P + 10 * P / 2)} امتیاز</td>`).join('')}</tr>`;
+}
+
+// ---------- month choreography ----------
+// Inside a month: camera starts on you, climbs one generation at a time (each row's people grow
+// one month older as the camera passes; new people pop in on their row), then pulls back to show all.
+const THREE_D = 8; // from this month the tree turns into a slowly turning 3D cone
+function plan_(m, dur) {
+  const md = MAXD[m], a = Math.min(1.6, dur * 0.12), walkEnd = Math.max(a + 0.5, dur * (m >= THREE_D ? 0.45 : 0.66));
+  const step = md ? (walkEnd - a) / md : 0;
+  return { a, walkEnd, step, rowT: d => a + d * step };
+}
+
+// ---------- canvas ----------
+const cv = $('#net'), ctx = cv.getContext('2d');
+const CW = 1080, CH = 1150;
+const cam = { cx: 0, cy: 0, sx: 340, sy: 400 }; let camInit = false, morph = 0, orbit = 0, tilt = 0, dragAt = -1e9;
+// drag with a finger or mouse to turn the 3D tree
+let drag = null;
+cv.style.touchAction = 'none';
+cv.addEventListener('pointerdown', e => { if (morph < 0.3) return; drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const s = 1080 / stage.getBoundingClientRect().width;
+  orbit += (e.clientX - drag.x) * s * 0.006; tilt = Math.max(-0.35, Math.min(0.7, tilt + (e.clientY - drag.y) * s * 0.004));
+  drag = { x: e.clientX, y: e.clientY }; dragAt = performance.now(); $('#hint').classList.add('gone');
+});
+const endDrag = () => { drag = null; };
+cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+const ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
+function rowBox(m, d, ids) {
+  let lo = Infinity, hi = -Infinity;
+  for (const n of nodes) if (n.month <= m && (d < 0 || n.depth === d) && (!ids || ids.has(n.id))) { const x = L[m].x[n.id]; if (x < lo) lo = x; if (x > hi) hi = x; }
+  return { lo, hi };
+}
+let lastDraw = 0;
+function draw(now) {
+  const dt = Math.min(0.1, (now - lastDraw) / 1000 || 0.016); lastDraw = now;
+  ctx.clearRect(0, 0, CW, CH);
+  if (!curMonth) return;
+  const m = curMonth, sc = SCN[curScene], dur = sc.end - sc.t, local = clock - sc.t, P = plan_(m, dur);
+  const prev = m > 1 ? L[m - 1] : L[1], cur = L[m], lk = ease(local / 1.0);
+  const X = i => isNaN(prev.x[i]) ? cur.x[i] : prev.x[i] + (cur.x[i] - prev.x[i]) * lk;
+
+  // camera target (2D)
+  let T;
+  const fitAll = () => { const b = rowBox(m, -1); const span = b.hi - b.lo + 1.3, md = MAXD[m];
+    return { cx: (b.lo + b.hi) / 2, cy: md / 2, sx: Math.min(340, 980 / span), sy: Math.min(400, 980 / (md + 1.2)) }; };
+  if (local < P.a || MAXD[m] === 0) T = { cx: 0, cy: m === 1 ? 0 : 0.55, sx: 340, sy: 400 };
+  else if (local < P.walkEnd + P.step * 0.6) {
+    const d = Math.min(MAXD[m], Math.max(0, Math.floor((local - P.a) / P.step + 0.35)));
+    const b = rowBox(m, d); const span = b.hi - b.lo + 1.4;
+    T = { cx: (b.lo + b.hi) / 2, cy: d - 0.25, sx: Math.min(340, 980 / span), sy: 400 };
+  } else T = fitAll();
+  if (m >= THREE_D) T = fitAll();
+  const f = camInit ? 1 - Math.exp(-dt * 2.6) : 1; camInit = true;
+  for (const k in T) cam[k] += (T[k] - cam[k]) * f;
+
+  // 3D morph and orbit
+  const target3 = m >= THREE_D ? 1 : 0;
+  morph += (target3 - morph) * (1 - Math.exp(-dt * 1.2));
+  if (morph > 0.02 && !drag && now - dragAt > 4000) orbit += dt * 0.22;
+  $('#hint').classList.toggle('show', morph > 0.6);
+  const md = Math.max(1, MAXD[m]), R3 = 480 / md, H3 = 820 / (md + 0.6), phi = (0.42 + tilt) * morph, D3 = 2600;
+  const sx2 = cam.sx, sy2 = cam.sy;
+  function proj(i, n) {
+    const x2 = CW / 2 + (X(i) - cam.cx) * sx2, y2 = CH * 0.56 - (n.depth - cam.cy) * sy2;
+    if (morph < 0.01) return [x2, y2, 0];
+    const a = n.ang + orbit, rho = n.depth * R3;
+    const x3 = rho * Math.cos(a), z3 = rho * Math.sin(a), h = n.depth * H3 - md * H3 / 2;
+    const yr = h * Math.cos(phi) - z3 * Math.sin(phi), depthZ = h * Math.sin(phi) + z3 * Math.cos(phi);
+    const p = D3 / (D3 + depthZ);
+    const sxp = CW / 2 + x3 * p, syp = CH * 0.52 - yr * p;
+    return [x2 + (sxp - x2) * morph, y2 + (syp - y2) * morph, depthZ * morph];
+  }
+
+  // who is visible, how old each one looks, when new ones pop
+  const vis = [];
+  for (const n of nodes) {
+    if (n.month > m) continue;
+    const rt = P.rowT(n.depth), passed = local >= rt;
+    if (n.month === m && !passed) continue;
+    const age = m - n.month + (passed ? 1 : 0);
+    const [x, y, z] = proj(n.id, n);
+    vis.push({ n, x, y, z, age, born: n.month === m ? local - rt : 9, bump: passed ? local - rt : 9 });
+  }
+  vis.sort((a, b) => b.z - a.z);
+  const pos = new Map(vis.map(v => [v.n.id, v]));
+  const unit = Math.min(cam.sx, cam.sy * 0.8);
+  const dotR = Math.max(3, Math.min(58, unit * 0.26)) * (1 - morph) + Math.max(3, Math.min(9, 140 / Math.sqrt(vis.length))) * morph;
+
+  // edges: parent (below) to child (above)
+  ctx.lineWidth = Math.max(1, Math.min(5, dotR * 0.16)); ctx.strokeStyle = 'rgba(28,35,51,.30)';
+  ctx.beginPath();
+  for (const v of vis) if (v.n.parent >= 0) {
+    const p = pos.get(v.n.parent); if (!p) continue;
+    const k = Math.min(1, Math.max(0, v.born / 0.45));
+    const ex = p.x + (v.x - p.x) * k, ey = p.y + (v.y - p.y) * k;
+    ctx.moveTo(p.x, p.y);
+    if (morph < 0.5) { const my = (p.y + ey) / 2; ctx.bezierCurveTo(p.x, my, ex, my, ex, ey); } else ctx.lineTo(ex, ey);
+  }
+  ctx.stroke();
+
+  // dots
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'rtl';
+  for (const v of vis) {
+    const isYou = v.n.depth === 0;
+    const k = Math.min(1, v.born / 0.45), pop = k < 1 ? Math.sin(k * Math.PI * 0.75) / Math.sin(Math.PI * 0.75) : 1;
+    let r = (isYou ? dotR * 1.35 : dotR) * Math.max(0.01, pop) * (v.bump < 0.5 ? 1 + 0.25 * Math.sin(v.bump / 0.5 * Math.PI) : 1);
+    const col = isYou ? YOU : AGECOL(v.age);
+    if (v.born < 1.4 && v.born >= 0) { ctx.fillStyle = col + '40'; ctx.beginPath(); ctx.arc(v.x, v.y, r * (1.5 + v.born), 0, 7); ctx.fill(); }
+    ctx.globalAlpha = morph > 0.1 ? Math.max(0.45, 1 - v.z / 1400) : 1;
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(v.x, v.y, r, 0, 7); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // words on the dots while the camera is close
+  const fs = Math.min(46, unit * 0.2) * (1 - morph);
+  if (fs >= 17) {
+    for (const v of vis) {
+      if (v.born < 0.2 && v.n.month === m) continue;
+      const isYou = v.n.depth === 0, r = isYou ? dotR * 1.35 : dotR;
+      if (v.x < -100 || v.x > CW + 100 || v.y < -100 || v.y > CH + 100) continue;
+      // month label above
+      ctx.font = `900 ${Math.round(fs)}px V`;
+      const t = 'ماه ' + ORD[v.age], w = ctx.measureText(t).width + fs * 0.9, yy = v.y - r - fs * 0.95;
+      ctx.fillStyle = isYou ? YOU : AGECOL(v.age); ctx.beginPath(); ctx.roundRect(v.x - w / 2, yy - fs * 0.72, w, fs * 1.44, fs * 0.72); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillText(t, v.x, yy + 1);
+      // under: who and what they buy
+      if (isYou) { ctx.fillStyle = '#fff'; ctx.font = `900 ${Math.round(r * 0.62)}px V`; ctx.fillText('من', v.x, v.y - r * 0.12); ctx.font = `700 ${Math.round(r * 0.32)}px V`; ctx.fillText('YOU', v.x, v.y + r * 0.42); }
+      if (fs >= 24 && ALL[m] <= 16) {
+        const full = v.age === 1, txt = `${full ? 'خرید کامل' : 'خرید نصف'} ${num(full ? plan : plan / 2)}`;
+        ctx.font = `700 ${Math.round(fs * 0.62)}px V`;
+        const w2 = ctx.measureText(txt).width + fs * 0.7, y2 = v.y + r + fs * 0.75;
+        ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.strokeStyle = full ? '#D9971C' : '#2F6BDB'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(v.x - w2 / 2, y2 - fs * 0.5, w2, fs, fs * 0.5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#1C2333'; ctx.fillText(txt, v.x, y2 + 1);
+      }
+    }
+  } else if (morph < 0.5) {
+    // tiny tree: keep "you" findable
+    const y = pos.get(0); ctx.fillStyle = YOU; ctx.font = '900 30px V'; ctx.fillText('من', y.x, y.y + dotR * 1.35 + 26);
+  }
+  if (morph > 0.5) {
+    const y = pos.get(0); ctx.fillStyle = YOU; ctx.font = '900 32px V'; ctx.fillText('من', y.x, y.y + 34);
+  }
+}
+
+// ---------- clock ----------
+let clock = 0, playing = false, lastNow = 0, useAudio = false, started = false, waiting = false;
+audio.addEventListener('loadedmetadata', () => { useAudio = isFinite(audio.duration) && audio.duration > 5; });
+audio.addEventListener('error', () => { useAudio = false; });
+audio.addEventListener('ended', () => { playing = false; ui(); });
+function play() { playing = true; lastNow = performance.now(); if (useAudio) { audio.currentTime = clock; audio.play().catch(() => { useAudio = false; }); } ui(); }
+function pause() { playing = false; if (useAudio) audio.pause(); ui(); }
+function seek(t) {
+  setWaiting(false); clock = Math.max(0, Math.min(TOTAL - 0.05, t)); if (useAudio) audio.currentTime = clock;
+  curScene = -1; curLine = -1; if (!playing) play();
+}
+function ui() { $('#pp').innerHTML = playing ? '❚❚' : '▶'; }
+$('#pp').onclick = () => (playing ? pause() : waiting ? goNext() : play());
+function setWaiting(on) {
+  waiting = on; const b = $('#nextBig');
+  if (on) {
+    const k = SCN[curScene] ? SCN[curScene].key : '';
+    b.innerHTML = curScene >= SCN.length - 1 ? '↻ از اول' : k === 'rules' ? 'شروع، ماه اول ◀' : k === 'm11' ? 'جمعِ پورسانت ◀' : `برو ماه ${ORD[+k.slice(1) + 1]} ◀`;
+  }
+  b.classList.toggle('show', on);
+}
+function goNext() { seek(curScene >= SCN.length - 1 ? 0 : SCN[curScene + 1].t + 0.01); }
+$('#nextBig').onclick = goNext;
+$('#bar').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); seek((1 - (e.clientX - r.left) / r.width) * TOTAL); };
+$('#go').onclick = () => { $('#start').classList.add('gone'); started = true; seek(0); };
+document.addEventListener('keydown', e => { if (e.code === 'Space' && started) { e.preventDefault(); $('#pp').click(); } });
+
+function frameLoop(now) {
+  if (playing) {
+    if (useAudio && !audio.paused) clock = audio.currentTime;
+    else clock += (now - lastNow) / 1000;
+    if (clock >= TOTAL) { clock = TOTAL; pause(); setWaiting(true); }
+    else if (curScene >= 0 && curScene < SCN.length - 1 && clock >= SCN[curScene].end - 0.04) { clock = SCN[curScene].end - 0.04; pause(); setWaiting(true); }
+  }
+  lastNow = now;
+  if (started) {
+    let si = SCN.length - 1; while (si > 0 && clock < SCN[si].t) si--;
+    if (si !== curScene) { curScene = si; enter(si); }
+    let li = -1; for (let i = 0; i < LINES.length; i++) if (LINES[i].t <= clock) li = i;
+    if (li !== curLine) {
+      curLine = li; const cap = $('#cap'), txt = li >= 0 ? LINES[li].text : '';
+      cap.classList.add('out'); setTimeout(() => { cap.innerHTML = txt; cap.classList.remove('out'); }, 180);
+    }
+    if (curKey === 'rules') { const f = LINES.findIndex(l => l.key === 'rules'); document.querySelectorAll('.rule').forEach(r => r.classList.toggle('on', curLine - f >= RULE_AT[+r.dataset.k])); }
+    $('#bar i').style.width = (clock / TOTAL * 100) + '%';
+  }
+  draw(now);
+  requestAnimationFrame(frameLoop);
+}
+setPlan(12000); ui(); requestAnimationFrame(frameLoop);

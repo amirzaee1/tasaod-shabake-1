@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>تصاعد شبکه ۱</title>
+<meta name="description" content="ماه به ماه، نسل به نسل: ببین شبکه‌ت چطور از ۱ نفر می‌رسه به ۹۴۳ نفر.">
+<meta property="og:title" content="تصاعد شبکه ۱">
+<meta property="og:description" content="دوربین از تو شروع می‌کنه و نسل به نسل می‌ره بالا.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#ECE7DF">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="wrap">
+  <div id="frame">
+    <div id="stage">
+      <header id="top">
+        <div id="brand">تصاعدِ شبکه <span>۱</span></div>
+        <div id="plans" role="radiogroup" aria-label="انتخاب طرح"></div>
+      </header>
+
+      <div id="head"><div id="mBadge">ماه <b id="mNum">۱</b></div><div id="cap"></div></div>
+
+      <!-- rules -->
+      <section class="scene" id="sc-rules">
+                <div class="rule" data-k="0"><i>۱</i><div><b>ماه اول:</b> طرحتو کامل می‌خری<small id="rFull"></small></div></div>
+        <div class="rule" data-k="1"><i>۲</i><div><b>از ماه دوم:</b> هر ماه نصفش<small id="rHalf"></small></div></div>
+        <div class="rule" data-k="2"><i>۳</i><div><b>از ماه دوم، هر نفر ماهی ۱ نفر</b> میاره، تا ۵ نفر بشه</div></div>
+        <div class="rule" data-k="3"><i>۴</i><div><b>پورسانت تو:</b> ۵٪ از کل فروش شبکه‌ت</div></div>
+        <div class="rule hot" data-k="4"><i>!</i><div><b>خرید = امتیاز</b> · <b>پورسانت = تومان</b><small>هر ۱ امتیاز = ۱,۰۰۰ تومان</small></div></div>
+      </section>
+
+      <!-- months: tree -->
+      <section class="scene" id="sc-net">
+        <canvas id="net" width="1080" height="1150"></canvas>
+        <div id="legend"></div>
+        <div id="stats">
+          <div><small>نفرِ تازه</small><b id="sNew">۰</b></div>
+          <div><small>کلِ شبکه‌ت</small><b id="sAll">۰</b></div>
+          <div><small>فروش شبکه (امتیاز)</small><b id="sSales">۰</b></div>
+          <div class="money"><small>پورسانت تو این ماه</small><b id="sCom">۰</b><em>تومان</em></div>
+        </div>
+      </section>
+
+      <!-- end -->
+      <section class="scene" id="sc-end">
+        <h2 class="sch">پورسانت تو، ماه به ماه <small>(تومان)</small></h2>
+        <div id="chart"></div>
+        <table id="totals"></table>
+        <div class="endline">تو فقط <b>۵ نفر</b> آوردی… شبکه‌ت شد <b>۹۴۳ نفر</b>. این یعنی <b>تصاعد</b>.</div>
+      </section>
+
+      <div id="hint">👆 با انگشت بچرخونش</div>
+      <button id="nextBig"></button>
+
+      <nav id="months" aria-label="ماه‌ها"></nav>
+      <div id="ctrl">
+        <button id="pp" aria-label="پخش و توقف"></button>
+        <button id="prev" class="step" aria-label="ماه قبل">ماه قبل</button>
+        <div id="bar"><i></i></div>
+        <button id="next" class="step" aria-label="ماه بعد">ماه بعد</button>
+      </div>
+
+      <div id="start">
+        <div class="glow"></div>
+        <h1>تصاعدِ شبکه ۱</h1>
+        <p>از <b>خودت</b> شروع می‌کنیم<br>و نسل به نسل می‌ریم بالا.</p>
+        <div class="pick">طرحتو انتخاب کن:</div>
+        <div id="startPlans"></div>
+        <button class="go" id="go">شروع</button>
+      </div>
+    </div>
+  </div>
+</div>
+<audio id="voice" preload="auto" src="media/voice.mp3"></audio>
+<script src="cues.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
