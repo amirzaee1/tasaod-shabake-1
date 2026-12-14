@@ -111,6 +111,7 @@ function setPlan(P) {
   $('#rFull').textContent = `مثلاً ${num(P)} امتیاز`;
   $('#rHalf').textContent = `یعنی ${num(P / 2)} امتیاز`;
   if (curMonth) renderStats(curMonth);
+  if (waiting) setWaiting(true);
   renderEnd();
 }
 $('#legend').innerHTML = [['#D8433B', 'تو'], ['#D9971C', 'ماه اولش (تازه)'], ['#2F6BDB', 'ماه دومش'], ['#1E9A63', 'ماه سومش'], ['#7C8697', 'ماه چهارم به بعد']]
