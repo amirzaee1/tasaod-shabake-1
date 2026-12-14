@@ -1,6 +1,7 @@
 'use strict';
 // ---------- numbers ----------
 const PLANS = [12000, 25000, 50000];
+const PNAME = { 12000: 'طرح مصرف', 25000: 'طرح رشد', 50000: 'طرح بیزنس' };
 const RATE = 1000;        // toman per point
 const PCT = 0.05;         // network commission
 const MONTHS = 11;
@@ -101,14 +102,14 @@ function fit() {
 addEventListener('resize', fit); fit();
 
 function chips(box) {
-  box.innerHTML = PLANS.map(P => `<button class="chip" role="radio" data-p="${P}">${num(P)}<small>امتیاز</small></button>`).join('');
+  box.innerHTML = PLANS.map(P => `<button class="chip" role="radio" data-p="${P}"><b>${PNAME[P]}</b><small>${num(P)} امتیاز</small></button>`).join('');
   box.addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) setPlan(+b.dataset.p); });
 }
 chips($('#plans')); chips($('#startPlans'));
 function setPlan(P) {
   plan = P;
   document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-checked', +c.dataset.p === P));
-  $('#rFull').textContent = `مثلاً ${num(P)} امتیاز`;
+  $('#rFull').textContent = `مثلاً ${PNAME[P]}: ${num(P)} امتیاز`;
   $('#rHalf').textContent = `یعنی ${num(P / 2)} امتیاز`;
   if (curMonth) renderStats(curMonth);
   if (waiting) setWaiting(true);
@@ -159,7 +160,7 @@ function renderEnd(animate) {
   animate ? setTimeout(go, 50) : go();
   const col = P => P === plan ? ' class="sel"' : '';
   $('#totals').innerHTML =
-    `<tr><th></th>${PLANS.map(P => `<th${col(P)}>طرح ${num(P)}</th>`).join('')}</tr>` +
+    `<tr><th></th>${PLANS.map(P => `<th${col(P)}>${PNAME[P]}<br><small>${num(P)}</small></th>`).join('')}</tr>` +
     `<tr><td>کل پورسانتِ ۱۱ ماه</td>${PLANS.map(P => `<td${col(P)}>${words(totalCom(P))} تومان</td>`).join('')}</tr>` +
     `<tr><td>پورسانتِ ماه ۱۱</td>${PLANS.map(P => `<td${col(P)}>${words(stat(11, P).com)} تومان</td>`).join('')}</tr>` +
     `<tr><td>خرید خودت در ۱۱ ماه</td>${PLANS.map(P => `<td${col(P)}>${num(P + 10 * P / 2)} امتیاز</td>`).join('')}</tr>`;
@@ -182,6 +183,7 @@ const cam = { cx: 0, cy: 0, sx: 340, sy: 400 }; let camInit = false, morph = 0, 
 
 // touch / mouse: 1 finger moves the tree (turns it in 3D), 2 fingers or the wheel zoom.
 // Zooming in on the 3D tree flattens it back to 2D so the month labels can be read.
+let gateK = 0;
 const view = { z: 1, zy: 1, px: 0, py: 0 }; let viewAt = -1e9, zyMax = 1, zMax = 8;
 const ptrs = new Map();
 cv.style.touchAction = 'none';
@@ -245,6 +247,8 @@ function draw(now) {
   const f = camInit ? 1 - Math.exp(-dt * 2.6) : 1; camInit = true;
   for (const k in T) cam[k] += (T[k] - cam[k]) * f;
 
+  gateK += ((waiting ? 1 : 0) - gateK) * (1 - Math.exp(-dt * 5));
+  const gs = 1 - 0.4 * gateK;
   // user view: eases back to the auto camera 6 s after the last touch while playing
   if (playing && now - viewAt > 6000) { const k = 1 - Math.exp(-dt * 1.5); view.z += (1 - view.z) * k; view.zy += (1 - view.zy) * k; view.px *= 1 - k; view.py *= 1 - k; }
   zMax = Math.max(8, 300 / cam.sx); zyMax = Math.max(1, 420 / cam.sy);
@@ -276,13 +280,14 @@ function draw(now) {
     if (n.month === m && !passed) continue;
     const age = m - n.month + (passed ? 1 : 0);
     const [rx, ry, z] = proj(n.id, n), zy = view.zy + (view.z - view.zy) * morph;
-    const x = CW / 2 + (rx - CW / 2) * view.z + view.px, y = CH / 2 + (ry - CH / 2) * zy + view.py;
+    const x = CW / 2 + (rx - CW / 2) * view.z * gs + view.px, y = (CH / 2 + (ry - CH / 2) * zy + view.py) * gs;
     vis.push({ n, x, y, z, age, born: n.month === m ? local - rt : 9, bump: passed ? local - rt : 9 });
   }
   vis.sort((a, b) => b.z - a.z);
   const pos = new Map(vis.map(v => [v.n.id, v]));
   const unit = Math.min(cam.sx * view.z, cam.sy * view.zy * 0.8);
-  const dotR = Math.max(3, Math.min(58, unit * 0.26)) * (1 - morph) + Math.min(58, Math.max(3, Math.min(9, 140 / Math.sqrt(vis.length))) * view.z) * morph;
+  let dotR = Math.max(3, Math.min(58, unit * 0.26)) * (1 - morph) + Math.min(58, Math.max(3, Math.min(9, 140 / Math.sqrt(vis.length))) * view.z) * morph;
+  dotR *= gs;
 
   // edges: parent (below) to child (above)
   ctx.lineWidth = Math.max(1, Math.min(5, dotR * 0.16)); ctx.strokeStyle = 'rgba(28,35,51,.30)';
