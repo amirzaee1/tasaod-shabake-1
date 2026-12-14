@@ -9,7 +9,7 @@
 <meta property="og:description" content="دوربین از تو شروع می‌کنه و نسل به نسل می‌ره بالا.">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#ECE7DF">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <div id="wrap">
@@ -20,28 +20,35 @@
         <div id="plans" role="radiogroup" aria-label="انتخاب طرح"></div>
       </header>
 
-      <div id="head"><div id="mBadge">ماه <b id="mNum">۱</b></div><div id="cap"></div></div>
+      <div id="head"><div id="mBadge">ماه <b id="mNum">۱</b></div><div id="cap"></div><button id="again" aria-label="این جمله رو دوباره بگو">🔁<small>دوباره بگو</small></button></div>
+
+      <!-- intro: wheat on the chessboard -->
+      <section class="scene" id="sc-intro">
+        <h2 class="sch">قصه‌ی گندم و شطرنج</h2>
+        <div id="board"></div>
+        <div id="core">کارِ تو: ماهی <b>۱ نفر</b><br>تیمت: هر ماه <b>تقریباً ×۲</b></div>
+      </section>
 
       <!-- rules -->
       <section class="scene" id="sc-rules">
                 <div class="rule" data-k="0"><i>۱</i><div><b>ماه اول:</b> طرحتو کامل می‌خری<small id="rFull"></small></div></div>
         <div class="rule" data-k="1"><i>۲</i><div><b>از ماه دوم:</b> هر ماه نصفش<small id="rHalf"></small></div></div>
         <div class="rule" data-k="2"><i>۳</i><div><b>از ماه دوم، هر نفر ماهی ۱ نفر</b> میاره، تا ۵ نفر بشه</div></div>
-        <div class="rule" data-k="3"><i>۴</i><div><b>پورسانت تو:</b> ۵٪ از کل فروش شبکه‌ت</div></div>
+        <div class="rule" data-k="3"><i>۴</i><div><b>پورسانت تو:</b> از هر ۱۰۰ هزار تومن خرید تیمت، ۵ هزار تومنش مال توئه<small>یعنی ۵ درصد</small></div></div>
         <div class="rule hot" data-k="4"><i>!</i><div><b>خرید = امتیاز</b> · <b>پورسانت = تومان</b><small>هر ۱ امتیاز = ۱,۰۰۰ تومان</small></div></div>
       </section>
 
       <!-- months: tree -->
       <section class="scene" id="sc-net">
         <canvas id="net" width="1080" height="1150"></canvas>
-        <div id="zoom"><button id="zin" aria-label="بزرگ‌تر">+</button><button id="zout" aria-label="کوچک‌تر">−</button><button id="zfit" aria-label="اندازه‌ی اول">⤢</button></div>
+        <div id="zoom"><button id="zin" aria-label="بزرگ‌تر">+</button><button id="zout" aria-label="کوچک‌تر">−</button>
+          <button id="zfit" class="pill">👥 کل تیم</button><button id="zme" class="pill">📍 پیش من</button><button id="z3d" class="pill">🔄 سه‌بعدی</button></div>
         <div id="legend"></div>
         <div id="stats">
-          <div><small>نفرِ تازه</small><b id="sNew">۰</b></div>
-          <div><small>کلِ شبکه‌ت</small><b id="sAll">۰</b></div>
-          <div><small>فروش شبکه (امتیاز)</small><b id="sSales">۰</b></div>
-          <div class="money"><small>پورسانت تو این ماه</small><b id="sCom">۰</b><em>تومان</em></div>
+          <div><small>تیمِ تو</small><b><span id="sAll">۰</span> نفر</b><em id="sGrow"></em></div>
+          <div class="money"><small>سهمِ تو این ماه</small><b id="sCom">۰</b><em>تومان</em></div>
         </div>
+        <div id="assume">این حساب وقتیه که هر نفر، ماهی یه نفر بیاره (تا ۵ نفر).</div>
       </section>
 
       <!-- end -->
@@ -49,11 +56,12 @@
         <h2 class="sch">پورسانت تو، ماه به ماه <small>(تومان)</small></h2>
         <div id="chart"></div>
         <table id="totals"></table>
+        <div id="real"><button id="realX" aria-label="بستن">✕</button><div id="realBody"></div></div>
         <div class="endline">تو فقط <b>۵ نفر</b> آوردی… شبکه‌ت شد <b>۹۴۳ نفر</b>. این یعنی <b>تصاعد</b>.</div>
       </section>
 
       <div id="hint">👆 با انگشت بچرخونش</div>
-      <div id="gate"><div id="gTitle"></div><div id="gSum"></div><div id="gBtns"><button id="nextBig"></button><button id="replay">🔊 دوباره بشنو</button></div></div>
+      <div id="gate"><div id="gTitle"></div><div id="gSum"></div><div id="gQuiz"></div><div id="gBtns"><button id="nextBig"></button><button id="replay">🔊 دوباره بشنو</button><button id="realBtn" class="endonly">اگه بعضی‌ها نیارن؟</button><button id="cardBtn" class="endonly">📄 کارت خلاصه</button></div></div>
 
       <nav id="months" aria-label="ماه‌ها"></nav>
       <div id="ctrl">
@@ -61,12 +69,13 @@
         <button id="prev" class="step" aria-label="ماه قبل">ماه قبل</button>
         <div id="bar"><i></i></div>
         <button id="next" class="step" aria-label="ماه بعد">ماه بعد</button>
+        <button id="big" class="step" aria-label="درشت کردن نوشته‌ها">آ+</button>
       </div>
 
       <div id="start">
         <div class="glow"></div>
         <h1>تصاعدِ شبکه</h1>
-        <p>از <b>خودت</b> شروع می‌کنیم<br>و نسل به نسل می‌ریم بالا.</p>
+        <p>کارِ تو هر ماه فقط <b>یه نفره</b>…<br>ولی تیمت هر ماه <b>تقریباً دو برابر</b> می‌شه.</p>
         <div class="pick">طرحتو انتخاب کن:</div>
         <div id="startPlans"></div>
         <button class="go" id="go">شروع</button>
@@ -75,7 +84,7 @@
   </div>
 </div>
 <audio id="voice" preload="auto" src="media/voice.mp3"></audio>
-<script src="cues.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="cues.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

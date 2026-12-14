@@ -53,6 +53,19 @@ function stat(m, P) {
 const sumCom = (m, P) => { let s = 0; for (let k = 2; k <= m; k++) s += stat(k, P).com; return s; };
 const totalCom = P => { let s = 0; for (let m = 2; m <= MONTHS; m++) s += stat(m, P).com; return s; };
 console.assert(totalCom(12000) === 855e6 && totalCom(50000) === 3562.5e6, 'totals');
+// "what if some people bring no one": a member only recruits in months where (id + month) is even, so about half the months
+function simulate(keep) {
+  const ns = [{ id: 0, month: 1, kids: 0 }], N = [0, 1], A = [0, 1];
+  for (let t = 2; t <= MONTHS; t++) {
+    const before = ns.length;
+    for (let i = 0; i < before; i++) { const p = ns[i]; if (p.month < t && p.kids < 5 && keep(i, t)) { p.kids++; ns.push({ id: ns.length, month: t, kids: 0 }); } }
+    N[t] = ns.length - before; A[t] = A[t - 1] + N[t];
+  }
+  const com = (m, P) => ((N[m] * P + (A[m - 1] - 1) * P / 2) * PCT * RATE);
+  let tot = 0; for (let m = 2; m <= MONTHS; m++) tot += com(m, plan);
+  return { team: A[MONTHS] - 1, total: tot };
+}
+console.assert(simulate(() => true).team === 943, 'simulate');
 const MAXD = [0]; for (let m = 1; m <= MONTHS; m++) MAXD[m] = Math.max(...nodes.filter(n => n.month <= m).map(n => n.depth));
 
 // ---------- layouts ----------
@@ -119,7 +132,7 @@ $('#legend').innerHTML = [['#D8433B', 'تو'], ['#D9971C', 'ماه اولش (ت�
   .map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('');
 
 const monthsNav = $('#months');
-monthsNav.innerHTML = '<button data-s="0">قانون</button>' + Array.from({ length: MONTHS }, (_, i) => `<button data-s="${sceneOfMonth(i + 1)}">${fa(i + 1)}</button>`).join('') + `<button data-s="${SCN.length - 1}">جمع</button>`;
+monthsNav.innerHTML = `<button data-s="${SCN.findIndex(s => s.key === 'rules')}">قانون</button>` + Array.from({ length: MONTHS }, (_, i) => `<button data-s="${sceneOfMonth(i + 1)}">${fa(i + 1)}</button>`).join('') + `<button data-s="${SCN.length - 1}">جمع</button>`;
 monthsNav.addEventListener('click', e => { const b = e.target.closest('button'); if (b) goScene(+b.dataset.s); });
 $('#prev').onclick = () => goScene(Math.max(0, curScene - 1));
 $('#next').onclick = () => goScene(Math.min(SCN.length - 1, curScene + 1));
@@ -128,7 +141,8 @@ $('#next').onclick = () => goScene(Math.min(SCN.length - 1, curScene + 1));
 let curKey = null, curMonth = 0, curScene = -1, curLine = -1;
 function enter(si) {
   const key = SCN[si].key;
-  const el = key === 'rules' ? $('#sc-rules') : key === 'end' ? $('#sc-end') : $('#sc-net');
+  const el = key === 'intro' ? $('#sc-intro') : key === 'rules' ? $('#sc-rules') : key === 'end' ? $('#sc-end') : $('#sc-net');
+  $('#real').classList.remove('show');
   document.querySelectorAll('.scene').forEach(s => s.classList.toggle('on', s === el));
   curKey = key;
   monthsNav.querySelectorAll('button').forEach(b => { const s = +b.dataset.s; b.classList.toggle('cur', s === si); b.classList.toggle('done', s < si); });
@@ -149,7 +163,9 @@ function tween(id, to, fmt) {
 }
 function renderStats(m) {
   const s = stat(m, plan);
-  tween('sNew', s.fresh, num); tween('sAll', s.net, num); tween('sSales', s.sales, num); tween('sCom', s.com, num);
+  tween('sAll', s.net, num); tween('sCom', s.com, num);
+  const pn = m > 1 ? ALL[m - 1] - 1 : 0;
+  $('#sGrow').innerHTML = m < 2 ? 'فعلاً فقط خودتی' : pn ? `ماه قبل ${num(pn)} · <b>${s.net / pn >= 1.8 ? 'تقریباً ×۲' : '×' + fa((s.net / pn).toFixed(1)).replace('.', '٫')}</b>` : 'اولین همکارت!';
   $('#sCom').style.fontSize = (num(s.com).length > 11 ? 36 : num(s.com).length > 9 ? 42 : 46) + 'px';
 }
 function renderEnd(animate) {
@@ -169,7 +185,7 @@ function renderEnd(animate) {
 // ---------- month choreography ----------
 // Inside a month: camera starts on you, climbs one generation at a time (each row's people grow
 // one month older as the camera passes; new people pop in on their row), then pulls back to show all.
-const THREE_D = 8; // from this month the tree turns into a slowly turning 3D cone
+const THREE_D = 8; // from this month a 3D cone view can be turned on (button)
 function plan_(m, dur) {
   const md = MAXD[m], a = Math.min(1.6, dur * 0.12), walkEnd = Math.max(a + 0.5, dur * (m >= THREE_D ? 0.45 : 0.66));
   const step = md ? (walkEnd - a) / md : 0;
@@ -218,6 +234,17 @@ cv.addEventListener('wheel', e => { e.preventDefault(); const p = cvPt(e); zoomA
 $('#zin').onclick = () => zoomAt(CW / 2, CH / 2, 1.8);
 $('#zout').onclick = () => zoomAt(CW / 2, CH / 2, 1 / 1.8);
 $('#zfit').onclick = () => { view.z = view.zy = 1; view.px = view.py = 0; touched(); };
+// the 3D cone is optional (moving pictures tire older eyes); it only turns while it is on
+let threeOn = false, youRaw = null, gsNow = 1;
+$('#z3d').onclick = () => { threeOn = !threeOn; view.z = view.zy = 1; view.px = view.py = 0; touched(); $('#z3d').classList.toggle('on', threeOn); };
+$('#zme').onclick = () => {
+  if (!youRaw) return;
+  threeOn = false; $('#z3d').classList.remove('on');
+  const z = Math.min(zMax, Math.max(3, 140 / Math.min(cam.sx, cam.sy))), zy = Math.min(z, Math.max(1, zyMax));
+  view.z = z; view.zy = zy;
+  view.px = -(youRaw.x - CW / 2) * z * gsNow; view.py = CH * 0.55 / gsNow - CH / 2 - (youRaw.y - CH / 2) * zy;
+  touched();
+};
 const ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
 function rowBox(m, d, ids) {
   let lo = Infinity, hi = -Infinity;
@@ -253,12 +280,13 @@ function draw(now) {
   if (playing && now - viewAt > 6000) { const k = 1 - Math.exp(-dt * 1.5); view.z += (1 - view.z) * k; view.zy += (1 - view.zy) * k; view.px *= 1 - k; view.py *= 1 - k; }
   zMax = Math.max(8, 300 / cam.sx); zyMax = Math.max(1, 420 / cam.sy);
   // 3D morph and orbit (zooming in flattens the tree back to 2D)
-  const target3 = m >= THREE_D && view.z < 1.6 ? 1 : 0;
+  const target3 = threeOn && m >= THREE_D && view.z < 1.6 ? 1 : 0;
+  $('#z3d').style.display = m >= THREE_D ? '' : 'none'; gsNow = gs;
   morph += (target3 - morph) * (1 - Math.exp(-dt * 1.6));
   if (morph > 0.02 && !ptrs.size && now - dragAt > 4000) orbit += dt * 0.22;
   const hint = $('#hint');
-  hint.textContent = morph > 0.5 ? '👆 یه انگشت: بچرخون · دو انگشت: زوم' : '👆 با انگشت جابه‌جا کن · با دو انگشت یا + − زوم کن';
-  hint.classList.toggle('show', morph > 0.6 || waiting);
+  hint.textContent = morph > 0.5 ? '👆 با انگشت بچرخونش' : '👆 با انگشت جابه‌جا کن · با + و − بزرگ و کوچیک کن';
+  hint.classList.toggle('show', waiting);
   const md = Math.max(1, MAXD[m]), R3 = 480 / md, H3 = 820 / (md + 0.6), phi = (0.42 + tilt) * morph, D3 = 2600;
   const sx2 = cam.sx, sy2 = cam.sy;
   function proj(i, n) {
@@ -280,6 +308,7 @@ function draw(now) {
     if (n.month === m && !passed) continue;
     const age = m - n.month + (passed ? 1 : 0);
     const [rx, ry, z] = proj(n.id, n), zy = view.zy + (view.z - view.zy) * morph;
+    if (n.id === 0) youRaw = { x: rx, y: ry };
     const x = CW / 2 + (rx - CW / 2) * view.z * gs + view.px, y = (CH / 2 + (ry - CH / 2) * zy + view.py) * gs;
     vis.push({ n, x, y, z, age, born: n.month === m ? local - rt : 9, bump: passed ? local - rt : 9 });
   }
@@ -310,12 +339,15 @@ function draw(now) {
     const col = isYou ? YOU : AGECOL(v.age);
     if (v.born < 1.4 && v.born >= 0) { ctx.fillStyle = col + '40'; ctx.beginPath(); ctx.arc(v.x, v.y, r * (1.5 + v.born), 0, 7); ctx.fill(); }
     ctx.globalAlpha = morph > 0.1 ? Math.max(0.45, 1 - v.z / 1400) : 1;
-    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(v.x, v.y, r, 0, 7); ctx.fill();
+    ctx.fillStyle = col; ctx.beginPath();
+    if (isYou || r < 9 || morph > 0.5) ctx.arc(v.x, v.y, r, 0, 7);
+    else { ctx.arc(v.x, v.y - r * 0.42, r * 0.42, 0, 7); ctx.moveTo(v.x - r * 0.78, v.y + r); ctx.quadraticCurveTo(v.x - r * 0.78, v.y + r * 0.06, v.x, v.y + r * 0.06); ctx.quadraticCurveTo(v.x + r * 0.78, v.y + r * 0.06, v.x + r * 0.78, v.y + r); ctx.closePath(); }
+    ctx.fill();
     ctx.globalAlpha = 1;
   }
 
   // words on the dots while the camera is close
-  const fs = Math.min(46, dotR * 0.78);
+  const fs = Math.min(46, dotR * 0.78) * (document.body.classList.contains('big') ? 1.15 : 1);
   const onScreen = vis.filter(v => v.x > -60 && v.x < CW + 60 && v.y > -60 && v.y < CH + 60).length;
   if (fs >= 17 && onScreen <= 160) {
     for (const v of vis) {
@@ -336,6 +368,7 @@ function draw(now) {
         ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.strokeStyle = full ? '#D9971C' : '#2F6BDB'; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.roundRect(v.x - w2 / 2, y2 - fs * 0.5, w2, fs, fs * 0.5); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#1C2333'; ctx.fillText(txt, v.x, y2 + 1);
+        if (v.n.id === 1) { ctx.font = `900 ${Math.round(fs * 0.6)}px V`; ctx.fillStyle = '#1C2333'; ctx.fillText('خانم مهری', v.x, y2 + fs * 1.05); }
       }
     }
   } else if (morph < 0.5) {
@@ -369,25 +402,75 @@ function seek(t) {
 }
 function ui() { $('#pp').innerHTML = playing ? '❚❚' : '▶'; }
 $('#pp').onclick = () => (playing ? pause() : waiting ? goNext() : play());
+// questions at the end of some months: check what they understood, or let them guess before the reveal
+const QUIZ = {
+  m2: { q: 'این ماه، خودت چند نفر آوردی؟', opts: [1, 5, 16], ans: 1, kind: 'check' },
+  m3: { q: 'حدس بزن: ماه چهارم، تیمت چند نفر می‌شه؟', opts: [4, 7, 20], ans: 7, kind: 'guess' },
+  m6: { q: 'تو کلاً، خودت چند نفر آوردی؟', opts: [1, 5, 31], ans: 5, kind: 'check' },
+  m7: { q: 'حدس بزن: ماه هشتم، تیمت چند نفر می‌شه؟', opts: [70, 123, 500], ans: 123, kind: 'guess' },
+  m10: { q: 'حدس بزن: ماه آخر، تیمت چند نفر می‌شه؟', opts: [500, 943, 2000], ans: 943, kind: 'guess' },
+};
+const answered = {};
+function feedback(Q, pick) {
+  if (Q.kind === 'check') return pick === Q.ans ? `✓ آفرین! درسته: <b>${num(Q.ans)} نفر</b>.` : `جوابش <b>${num(Q.ans)} نفر</b>ه. کار تو همینه: ماهی فقط یه نفر.`;
+  return pick === Q.ans ? '✓ آفرین! درست حدس زدی. بیا ببینیم.' : pick < Q.ans ? 'بیشترِ آدم‌ها هم کمتر حدس می‌زنن! بیا ببینیم.' : 'یه کم کمتره. بیا ببینیم.';
+}
+$('#gQuiz').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; answered[SCN[curScene].key] = +b.dataset.v; setWaiting(true); });
+const buses = n => Math.max(5, Math.round(n / 45 / 5) * 5);
 function setWaiting(on) {
   waiting = on;
+  const k = SCN[curScene] ? SCN[curScene].key : '', last = curScene >= SCN.length - 1, Q = QUIZ[k], ask = on && Q && answered[k] === undefined;
   if (on) {
-    const k = SCN[curScene] ? SCN[curScene].key : '', last = curScene >= SCN.length - 1;
     const m = k[0] === 'm' ? +k.slice(1) : 0, st = m ? stat(m, plan) : null;
-    $('#gTitle').textContent = last ? '✓ تموم شد' : k === 'rules' ? '✓ قانون‌ها رو دیدی' : `✓ ماه ${ORD[m]} تموم شد`;
-    $('#gSum').innerHTML = last ? 'هر وقت خواستی، دوباره از اول ببین.' : k === 'rules' ? 'حالا ماه به ماه با هم جلو می‌ریم.'
+    $('#gTitle').textContent = ask ? Q.q : last ? '✓ تموم شد' : k === 'intro' ? '✓ هر خونه، دو برابرِ قبلی' : k === 'rules' ? '✓ قانون‌ها رو دیدی' : `✓ ماه ${ORD[m]} تموم شد`;
+    $('#gQuiz').innerHTML = ask ? Q.opts.map(v => `<button data-v="${v}">${num(v)} نفر</button>`).join('') : '';
+    const fb = Q && !ask ? `<span class="fb">${feedback(Q, answered[k])}</span><br>` : '';
+    $('#gSum').innerHTML = ask ? 'یکی رو انتخاب کن 👇' : fb + (last ? 'هر وقت خواستی، دوباره از اول ببین.' : k === 'intro' ? 'تیمِ تو هم همین‌جوری بزرگ می‌شه.' : k === 'rules' ? 'حالا ماه به ماه با هم جلو می‌ریم.'
       : m === 1 ? 'فعلاً فقط خودتی. هنوز تیمی نداری.'
-      : `تیمت: <b>${num(st.net)} نفر</b> · پورسانتِ این ماه: <b>${words(st.com)} تومان</b><br>جمعِ پورسانت تا اینجا: <b>${words(sumCom(m, plan))} تومان</b>`;
-    $('#nextBig').innerHTML = last ? '↻ از اول' : k === 'rules' ? 'شروع، ماه اول ◀' : m === 11 ? 'جمعِ پورسانت ◀' : `برو ماه ${ORD[m + 1]} ◀`;
+      : `تیمت: <b>${num(st.net)} نفر</b>${st.net >= 200 ? ` (حدودِ ${num(buses(st.net))} تا اتوبوس پر!)` : ''} · سهمِ این ماه: <b>${words(st.com)} تومان</b><br>جمعِ سهمِ تو تا اینجا: <b>${words(sumCom(m, plan))} تومان</b>`);
+    $('#nextBig').innerHTML = last ? '↻ از اول' : k === 'intro' ? 'قانون‌ها ◀' : k === 'rules' ? 'شروع، ماه اول ◀' : m === 11 ? 'جمعِ پورسانت ◀' : `برو ماه ${ORD[m + 1]} ◀`;
   }
+  $('#gBtns').style.display = ask ? 'none' : '';
   // on the last scene only the buttons show, in place of the closing line, so the chart and table stay visible
-  const slim = on && curScene >= SCN.length - 1;
+  const slim = on && last;
   $('#gate').classList.toggle('slim', slim); $('#sc-end').classList.toggle('done', slim);
   $('#gate').classList.toggle('show', on);
 }
 function goNext() { if (curScene >= SCN.length - 1) { heard.clear(); goScene(0); } else goScene(curScene + 1); }
 $('#nextBig').onclick = goNext;
 $('#replay').onclick = () => goScene(curScene, true);
+$('#again').onclick = () => { if (curLine < 0) return; const t = LINES[curLine].t; setWaiting(false); clock = t + 0.01; if (useAudio) audio.currentTime = clock; curLine = -1; if (!playing) play(); };
+$('#big').onclick = () => { document.body.classList.toggle('big'); $('#big').classList.toggle('on'); };
+$('#realX').onclick = () => $('#real').classList.remove('show');
+$('#realBtn').onclick = () => {
+  const r = simulate((i, t) => (i + t) % 2 === 0), full = { team: ALL[MONTHS] - 1, total: totalCom(plan) };
+  $('#realBody').innerHTML = `<h3>اگه هر کسی، فقط نصفِ ماه‌ها یه نفر بیاره:</h3>
+    <table><tr><th></th><th>همه بیارن</th><th>نصفِ ماه‌ها</th></tr>
+    <tr><td>تیمِ تو</td><td>${num(full.team)} نفر</td><td><b>${num(r.team)} نفر</b></td></tr>
+    <tr><td>جمعِ سهمِ تو (${PNAME[plan]})</td><td>${words(full.total)} تومان</td><td><b>${words(r.total)} تومان</b></td></tr></table>
+    <p>هر چی آدم‌های تیمت کمتر بیارن، تیم کندتر بزرگ می‌شه. ولی باز هم، کار تو فقط ماهی یه نفره.</p>`;
+  $('#real').classList.add('show');
+};
+// one-page summary picture to save or send (e.g. to the children)
+$('#cardBtn').onclick = async () => {
+  const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; const g = c.getContext('2d');
+  await document.fonts.ready;
+  g.fillStyle = '#ECE7DF'; g.fillRect(0, 0, 1080, 1350); g.textAlign = 'center'; g.direction = 'rtl'; g.fillStyle = '#1C2333';
+  const line = (t, y, f, col) => { g.font = f; g.fillStyle = col || '#1C2333'; g.fillText(t, 540, y); };
+  line('تصاعدِ شبکه', 140, '900 92px V');
+  line('کارِ تو هر ماه فقط یه نفره…', 270, '700 54px V'); line('ولی تیمت هر ماه تقریباً دو برابر می‌شه.', 350, '700 54px V', '#D8433B');
+  const box = (y, label, val) => { g.fillStyle = '#fff'; g.beginPath(); g.roundRect(90, y, 900, 170, 36); g.fill(); g.strokeStyle = '#1C2333'; g.lineWidth = 4; g.stroke(); line(label, y + 60, '400 36px V', 'rgba(28,35,51,.6)'); line(val, y + 132, '900 60px V'); };
+  box(430, 'تیمِ تو بعد از ۱۱ ماه', num(ALL[MONTHS] - 1) + ' نفر');
+  box(630, `سهمِ تو در ماهِ ۱۱ (${PNAME[plan]})`, words(stat(11, plan).com) + ' تومان');
+  box(830, 'جمعِ سهمِ تو در ۱۱ ماه', words(totalCom(plan)) + ' تومان');
+  line('این حساب وقتیه که هر نفر، ماهی یه نفر بیاره (تا ۵ نفر).', 1110, '400 34px V', 'rgba(28,35,51,.7)');
+  line('amirzaee1.github.io/tasaod-shabake-1', 1250, '700 34px V', '#2F6BDB');
+  c.toBlob(async blob => {
+    const file = new File([blob], 'tasaod-khoolase.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'تصاعد شبکه' }); return; } catch (e) { /* cancelled: fall back to download */ } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+  });
+};
 $('#bar').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); seek((1 - (e.clientX - r.left) / r.width) * TOTAL); };
 $('#go').onclick = () => { $('#start').classList.add('gone'); started = true; goScene(0); };
 document.addEventListener('keydown', e => { if (e.code === 'Space' && started) { e.preventDefault(); $('#pp').click(); } });
@@ -409,10 +492,18 @@ function frameLoop(now) {
       curLine = li; const cap = $('#cap'), txt = li >= 0 ? LINES[li].text : '';
       cap.classList.add('out'); setTimeout(() => { cap.innerHTML = txt; cap.classList.remove('out'); }, 180);
     }
+    if (curKey === 'intro') {
+      const f = LINES.findIndex(l => l.key === 'intro'), li = curLine - f, L1 = LINES[f + 1], L2 = LINES[f + 2], L3 = LINES[f + 3];
+      const frac = (a, b) => Math.max(0, Math.min(1, (clock - a.t) / (b.t - a.t)));
+      const shown = li < 1 ? 0 : li === 1 ? Math.max(1, Math.ceil(frac(L1, L2) * 3)) : li === 2 ? 3 + Math.ceil(frac(L2, L3) * 5) : 8;
+      document.querySelectorAll('#board .sq').forEach((q, i) => q.classList.toggle('on', i < shown));
+      $('#core').classList.toggle('on', li >= 3);
+    }
     if (curKey === 'rules') { const f = LINES.findIndex(l => l.key === 'rules'); document.querySelectorAll('.rule').forEach(r => r.classList.toggle('on', curLine - f >= RULE_AT[+r.dataset.k])); }
     $('#bar i').style.width = (clock / TOTAL * 100) + '%';
   }
   draw(now);
   requestAnimationFrame(frameLoop);
 }
+$('#board').innerHTML = Array.from({ length: 8 }, (_, i) => { const n = 2 ** i; return `<div class="sq${(i + (i >> 2)) % 2 ? ' dk' : ''}"><small>خونه‌ی ${fa(i + 1)}</small><b>${num(n)}</b><span>${'<i></i>'.repeat(Math.min(n, 32))}</span></div>`; }).join('');
 setPlan(12000); ui(); requestAnimationFrame(frameLoop);
