@@ -119,8 +119,13 @@ function chips(box) {
   box.addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) setPlan(+b.dataset.p); });
 }
 chips($('#plans')); chips($('#startPlans'));
+const lineText = l => (PLAN_TEXT[l.text] || {})[plan] || l.text;
 function setPlan(P) {
   plan = P;
+  // each plan has its own voice file with the same timings: swap it and keep the place
+  const src = `media/voice${P === 12000 ? '' : '-' + P / 1000}.mp3?v=6`;
+  if (audio.getAttribute('src') !== src) { audio.setAttribute('src', src); audio.load(); }
+  if (curLine >= 0 && PLAN_TEXT[LINES[curLine].text]) $('#cap').innerHTML = lineText(LINES[curLine]);
   document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-checked', +c.dataset.p === P));
   $('#rFull').textContent = `مثلاً ${PNAME[P]}: ${num(P)} امتیاز`;
   $('#rHalf').textContent = `یعنی ${num(P / 2)} امتیاز`;
@@ -235,11 +240,13 @@ $('#zin').onclick = () => zoomAt(CW / 2, CH / 2, 1.8);
 $('#zout').onclick = () => zoomAt(CW / 2, CH / 2, 1 / 1.8);
 $('#zfit').onclick = () => { view.z = view.zy = 1; view.px = view.py = 0; touched(); };
 // the 3D cone is optional (moving pictures tire older eyes); it only turns while it is on
-let threeOn = false, youRaw = null, gsNow = 1;
-$('#z3d').onclick = () => { threeOn = !threeOn; view.z = view.zy = 1; view.px = view.py = 0; touched(); $('#z3d').classList.toggle('on', threeOn); };
+const AUTO_3D = 9, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let threeUser = null, youRaw = null, gsNow = 1; // null = automatic: 3D from month 9
+const threeOn = m => threeUser ?? (m >= AUTO_3D && !calm);
+$('#z3d').onclick = () => { threeUser = !threeOn(curMonth); view.z = view.zy = 1; view.px = view.py = 0; touched(); };
 $('#zme').onclick = () => {
   if (!youRaw) return;
-  threeOn = false; $('#z3d').classList.remove('on');
+  threeUser = false;
   const z = Math.min(zMax, Math.max(3, 140 / Math.min(cam.sx, cam.sy))), zy = Math.min(z, Math.max(1, zyMax));
   view.z = z; view.zy = zy;
   view.px = -(youRaw.x - CW / 2) * z * gsNow; view.py = CH * 0.55 / gsNow - CH / 2 - (youRaw.y - CH / 2) * zy;
@@ -280,8 +287,8 @@ function draw(now) {
   if (playing && now - viewAt > 6000) { const k = 1 - Math.exp(-dt * 1.5); view.z += (1 - view.z) * k; view.zy += (1 - view.zy) * k; view.px *= 1 - k; view.py *= 1 - k; }
   zMax = Math.max(8, 300 / cam.sx); zyMax = Math.max(1, 420 / cam.sy);
   // 3D morph and orbit (zooming in flattens the tree back to 2D)
-  const target3 = threeOn && m >= THREE_D && view.z < 1.6 ? 1 : 0;
-  $('#z3d').style.display = m >= THREE_D ? '' : 'none'; gsNow = gs;
+  const target3 = threeOn(m) && m >= THREE_D && view.z < 1.6 ? 1 : 0;
+  $('#z3d').style.display = m >= THREE_D ? '' : 'none'; $('#z3d').classList.toggle('on', threeOn(m)); gsNow = gs;
   morph += (target3 - morph) * (1 - Math.exp(-dt * 1.6));
   if (morph > 0.02 && !ptrs.size && now - dragAt > 4000) orbit += dt * 0.22;
   const hint = $('#hint');
@@ -391,7 +398,7 @@ function goScene(i, listen) {
   }
   heard.add(i); seek(SCN[i].t + 0.01);
 }
-audio.addEventListener('loadedmetadata', () => { useAudio = isFinite(audio.duration) && audio.duration > 5; });
+audio.addEventListener('loadedmetadata', () => { useAudio = isFinite(audio.duration) && audio.duration > 5; if (useAudio) { audio.currentTime = clock; if (playing) audio.play().catch(() => {}); } });
 audio.addEventListener('error', () => { useAudio = false; });
 audio.addEventListener('ended', () => { playing = false; ui(); });
 function play() { playing = true; lastNow = performance.now(); if (useAudio) { audio.currentTime = clock; audio.play().catch(() => { useAudio = false; }); } ui(); }
@@ -489,7 +496,7 @@ function frameLoop(now) {
     if (pendingWait) { pendingWait = false; setWaiting(true); }
     let li = -1; for (let i = 0; i < LINES.length; i++) if (LINES[i].t <= clock) li = i;
     if (li !== curLine) {
-      curLine = li; const cap = $('#cap'), txt = li >= 0 ? LINES[li].text : '';
+      curLine = li; const cap = $('#cap'), txt = li >= 0 ? lineText(LINES[li]) : '';
       cap.classList.add('out'); setTimeout(() => { cap.innerHTML = txt; cap.classList.remove('out'); }, 180);
     }
     if (curKey === 'intro') {
