@@ -49,6 +49,7 @@ function stat(m, P) {
   const sales = fresh * P + old * P / 2;
   return { fresh, old, net: ALL[m] - 1, sales, com: sales * PCT * RATE };
 }
+const sumCom = (m, P) => { let s = 0; for (let k = 2; k <= m; k++) s += stat(k, P).com; return s; };
 const totalCom = P => { let s = 0; for (let m = 2; m <= MONTHS; m++) s += stat(m, P).com; return s; };
 console.assert(totalCom(12000) === 855e6 && totalCom(50000) === 3562.5e6, 'totals');
 const MAXD = [0]; for (let m = 1; m <= MONTHS; m++) MAXD[m] = Math.max(...nodes.filter(n => n.month <= m).map(n => n.depth));
@@ -361,7 +362,7 @@ function setWaiting(on) {
     $('#gTitle').textContent = last ? '✓ تموم شد' : k === 'rules' ? '✓ قانون‌ها رو دیدی' : `✓ ماه ${ORD[m]} تموم شد`;
     $('#gSum').innerHTML = last ? 'هر وقت خواستی، دوباره از اول ببین.' : k === 'rules' ? 'حالا ماه به ماه با هم جلو می‌ریم.'
       : m === 1 ? 'فعلاً فقط خودتی. هنوز تیمی نداری.'
-      : `تیمت: <b>${num(st.net)} نفر</b> · پورسانتِ این ماه: <b>${words(st.com)} تومان</b>`;
+      : `تیمت: <b>${num(st.net)} نفر</b> · پورسانتِ این ماه: <b>${words(st.com)} تومان</b><br>جمعِ پورسانت تا اینجا: <b>${words(sumCom(m, plan))} تومان</b>`;
     $('#nextBig').innerHTML = last ? '↻ از اول' : k === 'rules' ? 'شروع، ماه اول ◀' : m === 11 ? 'جمعِ پورسانت ◀' : `برو ماه ${ORD[m + 1]} ◀`;
   }
   $('#gate').classList.toggle('show', on);
