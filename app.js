@@ -380,6 +380,9 @@ function setWaiting(on) {
       : `تیمت: <b>${num(st.net)} نفر</b> · پورسانتِ این ماه: <b>${words(st.com)} تومان</b><br>جمعِ پورسانت تا اینجا: <b>${words(sumCom(m, plan))} تومان</b>`;
     $('#nextBig').innerHTML = last ? '↻ از اول' : k === 'rules' ? 'شروع، ماه اول ◀' : m === 11 ? 'جمعِ پورسانت ◀' : `برو ماه ${ORD[m + 1]} ◀`;
   }
+  // on the last scene only the buttons show, in place of the closing line, so the chart and table stay visible
+  const slim = on && curScene >= SCN.length - 1;
+  $('#gate').classList.toggle('slim', slim); $('#sc-end').classList.toggle('done', slim);
   $('#gate').classList.toggle('show', on);
 }
 function goNext() { if (curScene >= SCN.length - 1) { heard.clear(); goScene(0); } else goScene(curScene + 1); }

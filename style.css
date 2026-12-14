@@ -73,6 +73,9 @@ button { font-family: inherit; cursor: pointer; }
 #totals .sel { background: var(--goldL); font-weight: 900; }
 .endline { margin: 40px 60px 0; text-align: center; font-size: 42px; line-height: 1.45; }
 .endline b { color: var(--red); }
+#sc-end.done .endline { visibility: hidden; }
+#gate.slim { top: 1505px; padding: 16px 30px; }
+#gate.slim #gTitle, #gate.slim #gSum { display: none; }
 
 /* nav + controls */
 #months { position: absolute; left: 40px; right: 40px; top: 1735px; display: flex; gap: 8px; z-index: 4; direction: rtl; }
